@@ -13,10 +13,9 @@
       color: #fff;
       user-select: none;
     }
-    /* 電影感暗角濾鏡，突顯人物與刀光 */
     .vignette {
       position: fixed; inset: 0;
-      background: radial-gradient(circle at center, rgba(0,0,0,0.15) 30%, rgba(0,0,0,0.75) 100%);
+      background: radial-gradient(circle at center, rgba(0,0,0,0.1) 25%, rgba(0,0,0,0.78) 100%);
       z-index: 0;
     }
     .hud {
@@ -31,26 +30,27 @@
     }
     p { color: #e0f2fe; font-size: 1.05rem; letter-spacing: 2px; text-shadow: 0 2px 6px #000; }
 
-    /* 主角人物圖層（平時呼吸浮動，攻擊時衝刺發光） */
+    /* 關鍵融合魔法：去除黑底＋四週邊緣羽化漸層，讓人物無縫融入無限城 */
     .hero-box {
       position: fixed;
-      bottom: 12%;
+      bottom: 10%;
       left: 50%;
       transform: translateX(-50%);
       z-index: 1;
+      mix-blend-mode: lighten;
       animation: breathe 2.6s ease-in-out infinite;
       transition: transform 0.15s ease-out, filter 0.15s ease-out;
     }
     .hero-box img {
-      max-height: 62vh;
-      max-width: 85vw;
+      max-height: 66vh;
+      max-width: 90vw;
       object-fit: contain;
-      border-radius: 12px;
-      filter: drop-shadow(0 12px 25px rgba(0, 0, 0, 0.85));
+      -webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 50%, #000 55%, transparent 95%);
+      mask-image: radial-gradient(ellipse 68% 72% at 50% 50%, #000 55%, transparent 95%);
     }
     .hero-attack {
-      transform: translateX(-50%) scale(1.12) translateY(-18px) !important;
-      filter: drop-shadow(0 0 35px #38bdf8) brightness(1.2);
+      transform: translateX(-50%) scale(1.14) translateY(-18px) !important;
+      filter: drop-shadow(0 0 35px #38bdf8) brightness(1.25);
     }
     @keyframes breathe {
       0%, 100% { transform: translateX(-50%) translateY(0px); }
@@ -81,7 +81,6 @@
     <p>移動滑鼠揮出劍氣・點擊畫面或按鈕發動連擊！</p>
   </div>
 
-  <!-- 精準對齊你 GitHub 上的實際檔名 tanjiro.png.jpg -->
   <div class="hero-box" id="heroBox">
     <img src="tanjiro.png.jpg" alt="炭治郎戰鬥姿態" />
   </div>
@@ -111,16 +110,14 @@
       titleEl.textContent = name;
       titleEl.style.textShadow = '0 0 25px ' + color + ', 0 4px 12px #000';
 
-      // 觸發人物衝刺發光動畫
       const hero = document.getElementById('heroBox');
       hero.classList.add('hero-attack');
-      hero.style.filter = 'drop-shadow(0 0 35px ' + color + ') brightness(1.2)';
+      hero.style.filter = 'drop-shadow(0 0 35px ' + color + ') brightness(1.25)';
       setTimeout(() => {
         hero.classList.remove('hero-attack');
         hero.style.filter = '';
       }, 280);
 
-      // 畫面中央爆發多道斬擊劍氣與水花/火花
       for (let i = 0; i < 5; i++) {
         setTimeout(() => {
           const x1 = W * (0.2 + Math.random() * 0.6);
