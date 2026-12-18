@@ -3,230 +3,199 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>炭治郎・實體人物揮刀動態戰場</title>
+  <title>炭治郎・無限城決戰 | AWS S3 全自動部署</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       overflow: hidden;
-      background: radial-gradient(circle at center, #0f2936 0%, #050d12 100%);
+      background: #050a0f url('bg-castle.jpg') no-repeat center center / cover;
       font-family: "Microsoft JhengHei", sans-serif;
       color: #fff;
       user-select: none;
     }
-    canvas { display: block; cursor: pointer; }
+    /* 電影感暗角濾鏡，突顯人物與刀光 */
+    .vignette {
+      position: fixed; inset: 0;
+      background: radial-gradient(circle at center, rgba(0,0,0,0.15) 30%, rgba(0,0,0,0.75) 100%);
+      z-index: 0;
+    }
     .hud {
       position: fixed; top: 5%; left: 50%; transform: translateX(-50%);
-      text-align: center; pointer-events: none; width: 90%;
+      text-align: center; z-index: 3; pointer-events: none; width: 90%;
     }
     h1 {
-      font-size: clamp(1.6rem, 4vw, 2.8rem);
-      letter-spacing: 4px;
-      text-shadow: 0 0 20px #38bdf8;
-      margin-bottom: 6px;
+      font-size: clamp(1.8rem, 4.5vw, 3.2rem);
+      letter-spacing: 5px;
+      text-shadow: 0 0 20px #0284c7, 0 4px 12px #000;
+      margin-bottom: 8px;
     }
-    p { color: #bae6fd; font-size: 1rem; letter-spacing: 2px; }
+    p { color: #e0f2fe; font-size: 1.05rem; letter-spacing: 2px; text-shadow: 0 2px 6px #000; }
+
+    /* 主角人物圖層（平時呼吸浮動，攻擊時衝刺發光） */
+    .hero-box {
+      position: fixed;
+      bottom: 12%;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1;
+      animation: breathe 2.6s ease-in-out infinite;
+      transition: transform 0.15s ease-out, filter 0.15s ease-out;
+    }
+    .hero-box img {
+      max-height: 62vh;
+      max-width: 85vw;
+      object-fit: contain;
+      border-radius: 12px;
+      filter: drop-shadow(0 12px 25px rgba(0, 0, 0, 0.85));
+    }
+    .hero-attack {
+      transform: translateX(-50%) scale(1.12) translateY(-18px) !important;
+      filter: drop-shadow(0 0 35px #38bdf8) brightness(1.2);
+    }
+    @keyframes breathe {
+      0%, 100% { transform: translateX(-50%) translateY(0px); }
+      50% { transform: translateX(-50%) translateY(-12px); }
+    }
+
+    canvas { position: fixed; inset: 0; z-index: 2; cursor: crosshair; }
+
     .controls {
-      position: fixed; bottom: 5%; left: 50%; transform: translateX(-50%);
-      display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
+      position: fixed; bottom: 4%; left: 50%; transform: translateX(-50%);
+      z-index: 4; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
     }
     button {
-      background: linear-gradient(135deg, #0284c7, #0369a1);
+      background: linear-gradient(135deg, rgba(3, 105, 161, 0.9), rgba(2, 132, 199, 0.9));
       color: #fff; border: 1px solid #7dd3fc;
-      padding: 10px 22px; border-radius: 8px;
+      padding: 11px 22px; border-radius: 8px;
       font-size: 1rem; font-weight: bold; cursor: pointer;
-      box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(4px);
     }
-    button:hover { transform: scale(1.05); }
+    button:hover { transform: scale(1.06); box-shadow: 0 0 25px rgba(56, 189, 248, 0.9); }
   </style>
 </head>
 <body>
+  <div class="vignette"></div>
   <div class="hud">
     <h1 id="skillText">水之呼吸・壹之型 水面斬！</h1>
-    <p>點擊畫面任意處或下方按鈕，指揮炭治郎揮刀斬擊！</p>
+    <p>移動滑鼠揮出劍氣・點擊畫面或按鈕發動連擊！</p>
   </div>
-  <canvas id="scene"></canvas>
+
+  <!-- 精準對齊你 GitHub 上的實際檔名 tanjiro.png.jpg -->
+  <div class="hero-box" id="heroBox">
+    <img src="tanjiro.png.jpg" alt="炭治郎戰鬥姿態" />
+  </div>
+
+  <canvas id="fxCanvas"></canvas>
+
   <div class="controls">
-    <button onclick="attack('水之呼吸・壹之型 水面斬！', '#38bdf8')">水之呼吸・水面斬</button>
-    <button onclick="attack('水之呼吸・拾之型 生生流轉！', '#0ea5e9')">水之呼吸・生生流轉</button>
-    <button onclick="attack('火之神神樂・圓舞！', '#f97316')">火之神神樂・圓舞</button>
+    <button onclick="castSkill('水之呼吸・壹之型 水面斬！', '#38bdf8')">水之呼吸・水面斬</button>
+    <button onclick="castSkill('水之呼吸・拾之型 生生流轉！', '#0ea5e9')">水之呼吸・生生流轉</button>
+    <button onclick="castSkill('火之神神樂・圓舞！', '#f97316')">火之神神樂・圓舞</button>
   </div>
 
   <script>
-    const canvas = document.getElementById('scene');
+    const canvas = document.getElementById('fxCanvas');
     const ctx = canvas.getContext('2d');
     let W = canvas.width = window.innerWidth;
     let H = canvas.height = window.innerHeight;
     window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; });
 
-    let swordAngle = -0.8; // 舉刀初始角度
-    let targetAngle = -0.8;
-    let isSlashing = false;
-    let slashArcAlpha = 0;
-    let skillColor = '#38bdf8';
-    let charJumpY = 0;
+    let currentColor = '#38bdf8';
+    const slashes = [];
     const particles = [];
 
-    function attack(title, color) {
-      skillColor = color;
-      const el = document.getElementById('skillText');
-      el.textContent = title;
-      el.style.textShadow = '0 0 25px ' + color;
+    function castSkill(name, color) {
+      currentColor = color;
+      const titleEl = document.getElementById('skillText');
+      titleEl.textContent = name;
+      titleEl.style.textShadow = '0 0 25px ' + color + ', 0 4px 12px #000';
 
-      // 觸發揮刀動作與人物跳躍衝刺
-      isSlashing = true;
-      swordAngle = -1.6; // 高舉過頭
-      targetAngle = 1.4; // 猛力下劈
-      slashArcAlpha = 1;
-      charJumpY = -28;
+      // 觸發人物衝刺發光動畫
+      const hero = document.getElementById('heroBox');
+      hero.classList.add('hero-attack');
+      hero.style.filter = 'drop-shadow(0 0 35px ' + color + ') brightness(1.2)';
+      setTimeout(() => {
+        hero.classList.remove('hero-attack');
+        hero.style.filter = '';
+      }, 280);
 
-      const cx = W / 2 + 60;
-      const cy = H / 2 + 20;
-      for (let i = 0; i < 45; i++) {
-        const a = (Math.random() - 0.5) * 2.2;
-        const sp = 4 + Math.random() * 10;
+      // 畫面中央爆發多道斬擊劍氣與水花/火花
+      for (let i = 0; i < 5; i++) {
+        setTimeout(() => {
+          const x1 = W * (0.2 + Math.random() * 0.6);
+          const y1 = H * (0.25 + Math.random() * 0.45);
+          const x2 = x1 + (Math.random() - 0.5) * 480;
+          const y2 = y1 + (Math.random() - 0.5) * 320;
+          slashes.push({ x1, y1, x2, y2, color, width: 18, alpha: 1 });
+          spawnParticles((x1 + x2) / 2, (y1 + y2) / 2, color, 35);
+        }, i * 80);
+      }
+    }
+
+    function spawnParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 2 + Math.random() * 9;
         particles.push({
-          x: cx, y: cy,
-          vx: Math.cos(a) * sp + 2,
-          vy: Math.sin(a) * sp,
-          r: 2 + Math.random() * 5,
+          x, y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - 2,
+          r: 2 + Math.random() * 4.5,
           c: Math.random() > 0.3 ? color : '#ffffff',
           alpha: 1
         });
       }
     }
 
+    let lx = null, ly = null;
+    window.addEventListener('mousemove', (e) => {
+      if (lx !== null && Math.hypot(e.clientX - lx, e.clientY - ly) > 18) {
+        slashes.push({ x1: lx, y1: ly, x2: e.clientX, y2: e.clientY, color: currentColor, width: 9, alpha: 1 });
+        spawnParticles(e.clientX, e.clientY, currentColor, 6);
+      }
+      lx = e.clientX; ly = e.clientY;
+    });
+
     window.addEventListener('mousedown', (e) => {
       if (e.target.tagName !== 'BUTTON') {
-        attack(document.getElementById('skillText').textContent, skillColor);
+        castSkill(document.getElementById('skillText').textContent, currentColor);
       }
     });
 
-    function drawTanjiro(x, y) {
-      ctx.save();
-      ctx.translate(x, y + charJumpY);
-
-      // 1. 身體與鬼殺隊隊服
-      ctx.fillStyle = '#18181b';
-      ctx.fillRect(-26, 20, 52, 65);
-
-      // 2. 經典綠黑市松紋羽織（外套）
-      const cols = 4, rows = 4, cw = 15, ch = 16;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          ctx.fillStyle = (r + c) % 2 === 0 ? '#10b981' : '#090d16';
-          ctx.fillRect(-30 + c * cw, 20 + r * ch, cw, ch);
-        }
-      }
-      // 白色腰帶
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(-26, 62, 52, 8);
-
-      // 3. 頭部與暗紅色頭髮
-      ctx.fillStyle = '#fde68a'; // 臉部膚色
-      ctx.beginPath();
-      ctx.arc(0, -8, 26, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 暗紅髮型刺刺頭
-      ctx.fillStyle = '#7f1d1d';
-      ctx.beginPath();
-      ctx.arc(0, -14, 28, Math.PI * 0.85, Math.PI * 2.15);
-      ctx.fill();
-      // 額頭斑紋（傷疤）
-      ctx.fillStyle = '#991b1b';
-      ctx.beginPath();
-      ctx.arc(-10, -22, 6, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 堅定眼神
-      ctx.fillStyle = '#450a0a';
-      ctx.beginPath();
-      ctx.arc(-8, -6, 3.5, 0, Math.PI * 2);
-      ctx.arc(10, -6, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 4. 雙手與黑色日輪刀（動態旋轉揮砍）
-      ctx.save();
-      ctx.translate(18, 35);
-      ctx.rotate(swordAngle);
-
-      // 刀柄
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(0, -4, 24, 8);
-      // 刀鍔（護手）
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(22, -10, 5, 20);
-      // 漆黑日輪刀身
-      ctx.fillStyle = '#09090b';
-      ctx.strokeStyle = skillColor;
-      ctx.lineWidth = 2;
-      ctx.fillRect(27, -3.5, 115, 7);
-      ctx.strokeRect(27, -3.5, 115, 7);
-      ctx.restore();
-
-      // 5. 揮刀水波／火焰半月劍氣弧線
-      if (slashArcAlpha > 0.01) {
-        ctx.save();
-        ctx.globalAlpha = slashArcAlpha;
-        ctx.strokeStyle = skillColor;
-        ctx.shadowColor = skillColor;
-        ctx.shadowBlur = 30;
-        ctx.lineWidth = 22 * slashArcAlpha;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(18, 35, 135, -1.3, 1.2);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 8 * slashArcAlpha;
-        ctx.beginPath();
-        ctx.arc(18, 35, 135, -1.2, 1.1);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      ctx.restore();
-    }
-
-    function loop() {
+    function animate() {
       ctx.clearRect(0, 0, W, H);
-
-      // 平滑更新揮刀角度與重力回落
-      swordAngle += (targetAngle - swordAngle) * 0.25;
-      if (isSlashing && Math.abs(targetAngle - swordAngle) < 0.08) {
-        isSlashing = false;
-        targetAngle = -0.6; // 收刀回防姿勢
+      for (let i = slashes.length - 1; i >= 0; i--) {
+        const s = slashes[i];
+        ctx.save();
+        ctx.globalAlpha = s.alpha;
+        ctx.strokeStyle = '#ffffff';
+        ctx.shadowColor = s.color;
+        ctx.shadowBlur = 28;
+        ctx.lineWidth = s.width * s.alpha;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+        ctx.restore();
+        s.alpha -= 0.045;
+        if (s.alpha <= 0) slashes.splice(i, 1);
       }
-      charJumpY += (0 - charJumpY) * 0.15;
-      slashArcAlpha *= 0.92;
-
-      // 繪製中央主角炭治郎
-      drawTanjiro(W / 2 - 20, H / 2 + 10);
-
-      // 繪製水花與火焰粒子
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.25;
-        p.alpha -= 0.025;
+        p.x += p.vx; p.y += p.vy; p.vy += 0.22; p.alpha -= 0.025;
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.alpha);
         ctx.fillStyle = p.c;
         ctx.shadowColor = p.c;
         ctx.shadowBlur = 12;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
         if (p.alpha <= 0) particles.splice(i, 1);
       }
-
-      requestAnimationFrame(loop);
+      requestAnimationFrame(animate);
     }
 
-    loop();
-    setTimeout(() => attack('水之呼吸・壹之型 水面斬！', '#38bdf8'), 400);
+    animate();
+    setTimeout(() => castSkill('水之呼吸・壹之型 水面斬！', '#38bdf8'), 400);
   </script>
 </body>
 </html>
